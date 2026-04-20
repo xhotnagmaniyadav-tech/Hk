@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Depth Wallpaper</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; }
+        canvas { display: block; }
+        #video-container { position: fixed; bottom: 10px; right: 10px; width: 150px; border: 2px solid #00f; border-radius: 8px; transform: scaleX(-1); }
+    </style>
+</head>
+<body>
+    <video id="webcam" autoplay playsinline></video>
+    <script type="module">
+        import * as THREE from 'https://cdn.skypack.dev/three@0.136.0';
+        import { Hands } from 'https://cdn.jsdelivr.net/npm/@mediapipe/hands';
+        import { Camera } from 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils';
+
+        // --- THREE.JS SCENE SETUP ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Create the Tunnel (TorusKnot)
+        const geometry = new THREE.TorusKnotGeometry(10, 3, 100, 16);
+        const material = new THREE.MeshBasicMaterial({ color: 0x00ffff, wireframe: true, transparent: true, opacity: 0.5 });
+        const tunnel = new THREE.Mesh(geometry, material);
+        scene.add(tunnel);
+
+        camera.position.z = 30;
+
+        // --- HAND TRACKING LOGIC ---
+        const videoElement = document.getElementById('webcam');
+        let targetX = 0, targetY = 0;
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const hand = results.multiHandLandmarks[0];
+                // Landmark 0 is the palm base. Map 0-1 range to scene coordinates.
+                targetX = (hand[0].x - 0.5) * -50; 
+                targetY = (hand[0].y - 0.5) * -30;
+            }
+        });
+
+        const cam = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        cam.start();
+
+        // --- ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Smoothly interpolate (Lerp) camera movement
+            camera.position.x += (targetX - camera.position.x) * 0.05;
+            camera.position.y += (targetY - camera.position.y) * 0.05;
+            camera.lookAt(scene.position);
+
+            // Rotate the tunnel for the "infinite" feel
+            tunnel.rotation.z += 0.005;
+            tunnel.rotation.y += 0.002;
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
